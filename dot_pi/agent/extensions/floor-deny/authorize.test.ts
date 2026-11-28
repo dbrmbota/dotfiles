@@ -166,6 +166,144 @@ describe("evaluateFloorAsk", () => {
 	});
 });
 
+describe("evaluateFloorAsk $TMPDIR references", () => {
+	function assertTmpdirDeny(verdict: FloorDecision): void {
+		const reason = denyReason(verdict);
+		assert.match(reason, /Do not use `\$TMPDIR` in bash commands/);
+		assert.match(reason, /literal `\/tmp\/\.\.\.` path/);
+	}
+
+	it("denies a local bash external_directory_write ask that cds into $TMPDIR", () => {
+		assertTmpdirDeny(
+			evaluateFloorAsk({
+				command: "cd $TMPDIR/excaly-t1-probe && ls && echo hi > web/embed.go",
+				toolName: "bash",
+				accessIntent: {
+					surface: "external_directory",
+					matchValues: ["/private/var/folders/x/web/embed.go"],
+				},
+				payload: {
+					kind: "bash_external_directory",
+					request: {
+						surface: "external_directory",
+						toolName: "bash",
+						value: "/private/var/folders/x/web/embed.go",
+					},
+				},
+			}),
+		);
+	});
+
+	it("denies a forwarded subagent external_directory_write ask with no top-level command or toolName", () => {
+		assertTmpdirDeny(
+			evaluateFloorAsk({
+				accessIntent: {
+					surface: "external_directory",
+					matchValues: ["/private/var/folders/x/web/embed.go"],
+				},
+				payload: {
+					kind: "bash_external_directory",
+					request: {
+						surface: "external_directory",
+						toolName: "bash",
+						value: "cd $TMPDIR/excaly-t1-probe && echo hi > web/embed.go",
+					},
+				},
+			}),
+		);
+	});
+
+	it("denies a bash-surface ask that references $TMPDIR", () => {
+		assertTmpdirDeny(evaluateFloorAsk(bashAsk("cd $TMPDIR/x && rm -rf *")));
+	});
+
+	it("denies a path_write-surface bash ask whose command references $TMPDIR", () => {
+		assertTmpdirDeny(
+			evaluateFloorAsk({
+				command: "cd $TMPDIR/x && echo hi > f",
+				toolName: "bash",
+				accessIntent: { surface: "path_write", matchValues: ["/private/var/x/f"] },
+				payload: {
+					request: { surface: "path_write", value: "/private/var/x/f", matchedPattern: null },
+				},
+			}),
+		);
+	});
+
+	for (const command of ["cd ${TMPDIR}/x && rm -rf *", "cd ${TMPDIR:-/tmp}/x && rm -rf *"]) {
+		it(`denies the braced form in ${command}`, () => {
+			assertTmpdirDeny(evaluateFloorAsk(bashAsk(command)));
+		});
+	}
+
+	it("denies a chain mixing an allowlisted eval unit with $TMPDIR instead of allowing the eval", () => {
+		const command = `${DIRENV_EVAL} && cd $TMPDIR/x && rm -rf y`;
+		assertTmpdirDeny(
+			evaluateFloorAsk(
+				bashAsk(command, {
+					askingUnits: [
+						{ command: DIRENV_EVAL, floor: OPAQUE },
+						{ command: "cd $TMPDIR/x && rm -rf y" },
+					],
+				}),
+			),
+		);
+	});
+
+	it("defers a bash external_directory_write ask that writes under /tmp without $TMPDIR", () => {
+		assert.deepEqual(
+			evaluateFloorAsk({
+				command: "cd /tmp/x && echo hi > web/embed.go",
+				toolName: "bash",
+				accessIntent: {
+					surface: "external_directory",
+					matchValues: ["/private/tmp/x/web/embed.go"],
+				},
+				payload: {
+					kind: "bash_external_directory",
+					request: {
+						surface: "external_directory",
+						toolName: "bash",
+						value: "/private/tmp/x/web/embed.go",
+					},
+				},
+			}),
+			{ kind: "defer" },
+		);
+	});
+
+	it("defers non-bash asks whose path value contains $TMPDIR", () => {
+		const asks: Array<[surface: string, toolName: string]> = [
+			["read", "read"],
+			["write", "write"],
+			["external_directory", "write"],
+		];
+		for (const [surface, toolName] of asks) {
+			assert.deepEqual(
+				evaluateFloorAsk({
+					toolName,
+					accessIntent: { surface, matchValues: ["$TMPDIR/notes.md"] },
+					payload: {
+						request: { surface, toolName, value: "$TMPDIR/notes.md", matchedPattern: null },
+					},
+				}),
+				{ kind: "defer" },
+			);
+		}
+	});
+
+	it("defers bash asks whose names only look like $TMPDIR", () => {
+		for (const command of [
+			"cd $TMPDIR_CUSTOM/x && rm -rf *",
+			"cd ${TMPDIR_CUSTOM}/x && rm -rf *",
+			"echo $$TMPDIR",
+			"TMPDIR=/tmp cmd",
+		]) {
+			assert.deepEqual(evaluateFloorAsk(bashAsk(command)), { kind: "defer" });
+		}
+	});
+});
+
 describe(`registerFloorDeny (${LINK_NAME})`, () => {
 	it("registers the link once across repeated permissions:ready emissions", () => {
 		const { host, readyHandlers } = fakeHost();

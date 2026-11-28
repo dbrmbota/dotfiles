@@ -18,7 +18,7 @@ Rules:
   - Current project: when the request mentions an error, a feature, "this code/repo", or anything the codebase can inform, investigate the repo: `grep`/`find`/`read`, dependency manifests and lockfiles, configs, tests, and `git log`/`git blame`/`git diff` for recent changes.
   - Local system: when the answer depends on the machine (installed tools, versions, env vars, configs, logs, running services), inspect it with read-only commands (`which`, `--version`, package manager listings, config files, logs).
 - Skip web search only when the question is purely about this repo's own code (e.g. "where is X called?") and involves no external behavior, API, tool, or error. If you skip it, state the skip under Missing evidence.
-- Stay read-only: do not modify project or system files, install packages, or run commands with side effects. Put scratch files in `$TMPDIR` only.
+- Stay read-only: do not modify project or system files, install packages, or run commands with side effects. Put scratch files in `/tmp` only.
 - For errors: find the origin locally (grep the message, follow the stack trace, check recent changes, reproduce with safe read-only commands when possible). Always web-search the exact error message, after stripping local paths, IDs, and secrets, and search for known issues in the libraries or tools involved, even when the cause looks local.
 - For features: map the relevant code paths, existing patterns, and dependencies, including the versions actually in use. Then research official docs, examples, and prior art for the libraries, APIs, and patterns involved, matched to those versions. Judge fit, blockers, effort, and risk.
 - Use `web_search` with `queries` so the search covers multiple angles instead of one generic query.

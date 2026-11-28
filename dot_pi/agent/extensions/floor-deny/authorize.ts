@@ -29,6 +29,10 @@ const HEREDOC_DENY_REASON =
 	"use `|&` instead of `2>&1 |`; group the command as `{ cmd <<'EOF' ...; } 2>&1 | ...` or " +
 	"`( cmd <<'EOF' ... ) 2>&1 | ...`; or write the input to a temp file and redirect it with `< file`.";
 
+const TMPDIR_PATTERN = /(?<!\$)\$\{?TMPDIR(?![A-Za-z0-9_])/;
+const TMPDIR_DENY_REASON =
+	"Do not use `$TMPDIR` in bash commands; permission analysis does not expand `$TMPDIR`, so `cd $TMPDIR/...` makes subsequent relative paths look external. Rewrite the command to use a literal `/tmp/...` path instead.";
+
 /** One unit of a bash chain that the gate left asking, as the link reads it. */
 export interface AskingBashUnitLike {
 	readonly command: string;
@@ -42,6 +46,7 @@ export interface AskingBashUnitLike {
  */
 export interface AskDetailsLike {
 	readonly command?: string;
+	readonly toolName?: string;
 	readonly accessIntent?: {
 		readonly surface?: string;
 		readonly floor?: string;
@@ -49,8 +54,10 @@ export interface AskDetailsLike {
 		readonly askingUnits?: readonly AskingBashUnitLike[];
 	};
 	readonly payload?: {
+		readonly kind?: string;
 		readonly request?: {
 			readonly surface?: string;
+			readonly toolName?: string | null;
 			readonly value?: string;
 			readonly matchedPattern?: string | null;
 		};
@@ -80,7 +87,8 @@ export interface AuthorizerLogLike {
  *
  * Non-bash asks defer. A parse-floor ask (`<unparseable-bash-command>` or
  * `<unparsed-bash-subtree>`) that contains a heredoc is denied with rewrite
- * guidance. An ask whose opaque-wrapper units are allowlisted `eval` commands is
+ * guidance. A bash-originated ask whose command references `$TMPDIR` is denied with
+ * `/tmp` guidance. An ask whose opaque-wrapper units are allowlisted `eval` commands is
  * allowed, or narrowed to those units with `allow_units`. Everything else defers.
  *
  * @param details - The ask's details, as passed to a registered authorizer.
@@ -91,10 +99,13 @@ export function evaluateFloorAsk(
 	details: AskDetailsLike,
 	allowedEvalCommands: ReadonlySet<string> = ALLOWED_EVAL_COMMANDS,
 ): FloorDecision {
-	if (!isBashAsk(details)) return { kind: "defer" };
-	if (hasParseFloorSentinel(details) && containsHeredoc(commandText(details))) {
+	if (isBashAsk(details) && hasParseFloorSentinel(details) && containsHeredoc(commandText(details))) {
 		return { kind: "deny", reason: HEREDOC_DENY_REASON };
 	}
+	if (isBashCommandAsk(details) && containsTmpdir(commandText(details))) {
+		return { kind: "deny", reason: TMPDIR_DENY_REASON };
+	}
+	if (!isBashAsk(details)) return { kind: "defer" };
 	const askingUnits = details.accessIntent?.askingUnits;
 	if (askingUnits !== undefined) {
 		const units = allowedEvalUnits(askingUnits, allowedEvalCommands);
@@ -119,17 +130,27 @@ function isBashAsk(details: AskDetailsLike): boolean {
 }
 
 /**
+ * Whether the ask comes from a bash gate. True for a bash surface, a
+ * `bash_external_directory` payload kind, a top-level `command` string, or a bash
+ * tool name at top level or on `payload.request`.
+ */
+function isBashCommandAsk(details: AskDetailsLike): boolean {
+	return (
+		isBashAsk(details) ||
+		details.payload?.kind === "bash_external_directory" ||
+		typeof details.command === "string" ||
+		(details.toolName ?? details.payload?.request?.toolName) === "bash"
+	);
+}
+
+/**
  * The command text of the ask. Reads `command`, then `payload.request.value`,
- * then `accessIntent.matchValues[0]`, and returns `""` when none is set. The
- * text is not trimmed.
+ * then `accessIntent.matchValues[0]` on bash asks only, and returns `""` when none
+ * is set. The text is not trimmed.
  */
 function commandText(details: AskDetailsLike): string {
-	return (
-		details.command ??
-		details.payload?.request?.value ??
-		details.accessIntent?.matchValues?.[0] ??
-		""
-	);
+	const matchValue = isBashAsk(details) ? details.accessIntent?.matchValues?.[0] : undefined;
+	return details.command ?? details.payload?.request?.value ?? matchValue ?? "";
 }
 
 /**
@@ -156,6 +177,14 @@ function hasParseFloorSentinel(details: AskDetailsLike): boolean {
  */
 function containsHeredoc(command: string): boolean {
 	return HEREDOC_PATTERN.test(command);
+}
+
+/**
+ * Whether the command references `$TMPDIR` or `${TMPDIR...}`. Other names such as
+ * `$TMPDIR_X` and `$$TMPDIR` do not count.
+ */
+function containsTmpdir(command: string): boolean {
+	return TMPDIR_PATTERN.test(command);
 }
 
 /**
