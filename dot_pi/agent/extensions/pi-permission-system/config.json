@@ -116,7 +116,9 @@
       "~/.pi/agent/extensions/pi-permission-system/logs": "ask",
       "~/.pi/agent/extensions/pi-permission-system/logs/*": "ask",
       "/opt/homebrew/*": "allow",
-      "/home/linuxbrew/.linuxbrew/*": "allow"
+      "/home/linuxbrew/.linuxbrew/*": "allow",
+      "~/go": "allow",
+      "~/go/*": "allow"
     },
     "bash": {
       "*": "allow",
