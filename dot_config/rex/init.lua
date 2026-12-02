@@ -61,3 +61,36 @@ rex.bind("ctrl+0", "client.font.reset")
 -- Plugins
 require("rex-thumbs").setup({ key = false })
 rex.bind("ctrl+b>space", "thumbs")
+
+-- Resume rules
+local state = os.getenv("XDG_STATE_HOME") or (os.getenv("HOME") .. "/.local/state")
+rex.set("resume.trust", {
+	nvim = {
+		command = { "nvim", "-S", rex.match.under(state .. "/nvim/osc7577") },
+		flags = { ["-S"] = { "drop", values = 1 } },
+	},
+	lazygit = {
+		command = { "lazygit" },
+		flags = {
+			["-p"] = { "keep", values = 1 },
+			["--path"] = { "keep", values = 1 },
+			["-f"] = { "keep", values = 1 },
+			["--filter"] = { "keep", values = 1 },
+			["-w"] = { "keep", values = 1 },
+			["--work-tree"] = { "keep", values = 1 },
+			["-g"] = { "keep", values = 1 },
+			["--git-dir"] = { "keep", values = 1 },
+			["-sm"] = { "keep", values = 1 },
+			["--screen-mode"] = { "keep", values = 1 },
+		},
+		detect = true,
+	},
+	yazi = {
+		command = { "yazi" },
+		detect = true,
+	},
+	yazi_path = {
+		command = { "yazi", rex.match.any },
+		detect = true,
+	},
+})
