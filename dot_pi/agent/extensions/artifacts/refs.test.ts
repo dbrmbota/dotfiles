@@ -229,34 +229,49 @@ describe("applyRefCompletion", () => {
 });
 
 describe("buildRexShowArgs", () => {
-	it("builds the full rex split argv for leaf open in a right pane", () => {
-		assert.deepEqual(buildRexShowArgs("b1", "/x/y.md"), [
-			"split",
-			"-b",
-			"b1",
-			"--split=right",
-			"--ratio",
-			"40",
-			"--label",
-			"y.md",
-			"--",
-			"leaf",
-			"open",
-			"/x/y.md",
-		]);
+	/** The parsed JSON payload, the sixth argv element. */
+	function payloadOf(args: string[]): unknown {
+		return JSON.parse(args[5]);
+	}
+
+	it("builds rex api call argv for session.new_layer in the block's session", () => {
+		const args = buildRexShowArgs("b1", "/x/y.md");
+		assert.equal(args.length, 6);
+		assert.deepEqual(args.slice(0, 5), ["api", "call", "-s", "b1", "session.new_layer"]);
 	});
 
-	it("labels the pane with the basename of a nested path", () => {
-		const args = buildRexShowArgs("b1", "/a/b/c/report.md");
-		assert.equal(args[args.indexOf("--label") + 1], "report.md");
+	it("sends a centered, focused nvim MarkdownPreview layer as the parsed payload", () => {
+		assert.deepEqual(payloadOf(buildRexShowArgs("b1", "/x/y.md")), {
+			bounds: [0.1, 0.1, 0.8, 0.8],
+			focus: true,
+			layout: {
+				block: {
+					flavor: "com.superlogical.terminal.shell",
+					label: "y.md",
+					options: {
+						command: ["nvim", "-c", "MarkdownPreview", "--", "/x/y.md"],
+					},
+				},
+			},
+		});
 	});
 
-	it("keeps a path with spaces and nested directories as one argument", () => {
+	it("labels the layer with the basename of a nested path", () => {
+		const payload = payloadOf(buildRexShowArgs("b1", "/a/b/c/report.md")) as {
+			layout: { block: { label: string } };
+		};
+		assert.equal(payload.layout.block.label, "report.md");
+	});
+
+	it("keeps a path with spaces and nested directories as one command argument", () => {
 		const path = "/Users/me/my notes/nested dir/plan doc.md";
 		const args = buildRexShowArgs("b1", path);
-		assert.equal(args[args.length - 1], path);
-		assert.equal(args[args.indexOf("--label") + 1], "plan doc.md");
-		assert.equal(args.length, 12);
+		assert.equal(args.length, 6);
+		const payload = payloadOf(args) as {
+			layout: { block: { label: string; options: { command: string[] } } };
+		};
+		assert.equal(payload.layout.block.label, "plan doc.md");
+		assert.deepEqual(payload.layout.block.options.command, ["nvim", "-c", "MarkdownPreview", "--", path]);
 	});
 });
 

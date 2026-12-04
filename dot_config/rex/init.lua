@@ -34,6 +34,12 @@ rex.bind("ctrl+b>shift+k", "pane.move", { direction = "up" })
 rex.bind("ctrl+b>shift+l", "pane.move", { direction = "right" })
 rex.bind("ctrl+b>g", "pane.go_to")
 
+-- Floating windows
+rex.bind("ctrl+b>f", "pane.new_floating")
+rex.bind("ctrl+b>shift+f", "pane.float")
+rex.bind("ctrl+b>m", "pane.minimize_floating")
+rex.bind("ctrl+b>shift+m", "pane.minimize_all_floating")
+
 -- Sessions & App
 rex.bind("ctrl+b>b", "client.sidebar.toggle")
 rex.bind("ctrl+b>s", "client.settings")
@@ -61,6 +67,127 @@ rex.bind("ctrl+0", "client.font.reset")
 -- Plugins
 require("rex-thumbs").setup({ key = false })
 rex.bind("ctrl+b>space", "thumbs")
+
+-- Private. Returns the floating layer that holds `block_id`, or the active window's focused block when
+-- `block_id` is nil. Returns nil for a tiled layer or when no layer matches.
+local function find_floating_layer(block_id)
+	local view = rex.session.view{}
+	if view == nil then return nil end
+	local target = block_id
+	if target == nil then
+		for _, window in ipairs(view.windows or {}) do
+			if window.window_id == view.active_window_id then
+				target = window.focused_block_id
+			end
+		end
+	end
+	if target == nil then return nil end
+	for _, window in ipairs(view.windows or {}) do
+		for _, layer in ipairs(window.layers or {}) do
+			for _, block in ipairs(layer.blocks or {}) do
+				if block.block_id == target then
+					if layer.kind == "floating" then return layer end
+					return nil
+				end
+			end
+		end
+	end
+	return nil
+end
+
+rex.action{
+	name = "smart_resize",
+	title = "Resize Floating Window or Pane",
+	args = { direction = "string", amount = "number?" },
+	repeats = true,
+	run = function(ctx, args)
+		local layer = find_floating_layer(ctx.block_id)
+		if layer == nil then
+			rex.client.queue("pane.resize", { direction = args.direction, amount = args.amount or 5 })
+			return
+		end
+		local step = (args.amount or 5) / 100
+		local x, y, w, h = layer.bounds[1], layer.bounds[2], layer.bounds[3], layer.bounds[4]
+		if args.direction == "right" then
+			w = math.min(w + step, 1)
+			x = math.max(0, math.min(x, 1 - w))
+		elseif args.direction == "left" then
+			w = math.max(w - step, 0.2)
+		elseif args.direction == "down" then
+			h = math.min(h + step, 1)
+			y = math.max(0, math.min(y, 1 - h))
+		elseif args.direction == "up" then
+			h = math.max(h - step, 0.2)
+		end
+		rex.session.resize_layer{ layer_id = layer.layer_id, bounds = { x, y, w, h } }
+	end,
+}
+
+rex.action{
+	name = "smart_move_or_resize",
+	title = "Move Floating Window or Resize Pane",
+	args = { direction = "string", amount = "number?" },
+	repeats = true,
+	run = function(ctx, args)
+		local layer = find_floating_layer(ctx.block_id)
+		if layer == nil then
+			rex.client.queue("pane.resize", { direction = args.direction, amount = args.amount or 15 })
+			return
+		end
+		local step = (args.amount or 5) / 100
+		local x, y, w, h = layer.bounds[1], layer.bounds[2], layer.bounds[3], layer.bounds[4]
+		if args.direction == "left" then
+			x = math.max(0, math.min(x - step, 1 - w))
+		elseif args.direction == "right" then
+			x = math.max(0, math.min(x + step, 1 - w))
+		elseif args.direction == "up" then
+			y = math.max(0, math.min(y - step, 1 - h))
+		elseif args.direction == "down" then
+			y = math.max(0, math.min(y + step, 1 - h))
+		end
+		rex.session.resize_layer{ layer_id = layer.layer_id, bounds = { x, y, w, h } }
+	end,
+}
+
+rex.action{
+	name = "smart_balance",
+	title = "Reset Floating Window or Balance Splits",
+	run = function(ctx, args)
+		local layer = find_floating_layer(ctx.block_id)
+		if layer == nil then
+			rex.client.queue("pane.balance")
+			return
+		end
+		rex.session.resize_layer{ layer_id = layer.layer_id, bounds = { 0.1, 0.1, 0.8, 0.8 } }
+	end,
+}
+
+-- Resize mode: exclusive, so typing does not reach the terminal while it is active.
+rex.mode("resize", { exclusive = true })
+rex.bind("ctrl+b>r", "client.mode.enter", { name = "resize" })
+
+rex.bind("resize/h", "smart_resize", { direction = "left" })
+rex.bind("resize/left", "smart_resize", { direction = "left" })
+rex.bind("resize/j", "smart_resize", { direction = "down" })
+rex.bind("resize/down", "smart_resize", { direction = "down" })
+rex.bind("resize/k", "smart_resize", { direction = "up" })
+rex.bind("resize/up", "smart_resize", { direction = "up" })
+rex.bind("resize/l", "smart_resize", { direction = "right" })
+rex.bind("resize/right", "smart_resize", { direction = "right" })
+
+rex.bind("resize/shift+h", "smart_move_or_resize", { direction = "left" })
+rex.bind("resize/shift+left", "smart_move_or_resize", { direction = "left" })
+rex.bind("resize/shift+j", "smart_move_or_resize", { direction = "down" })
+rex.bind("resize/shift+down", "smart_move_or_resize", { direction = "down" })
+rex.bind("resize/shift+k", "smart_move_or_resize", { direction = "up" })
+rex.bind("resize/shift+up", "smart_move_or_resize", { direction = "up" })
+rex.bind("resize/shift+l", "smart_move_or_resize", { direction = "right" })
+rex.bind("resize/shift+right", "smart_move_or_resize", { direction = "right" })
+
+rex.bind("resize/=", "smart_balance")
+rex.bind("resize/0", "smart_balance")
+rex.bind("resize/enter", "client.mode.exit")
+rex.bind("resize/q", "client.mode.exit")
 
 -- Resume rules
 local state = os.getenv("XDG_STATE_HOME") or (os.getenv("HOME") .. "/.local/state")

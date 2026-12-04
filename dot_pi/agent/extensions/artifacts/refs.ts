@@ -54,13 +54,24 @@ export function parseArtifactArg(arg: string): { type: ArtifactType; name: strin
 }
 
 /**
- * Build the argv for `rex` that splits the pane `block` and runs `leaf open <path>`
- * in a focused right pane (40% width). The session is implied by `block`, so no
- * `-s` is passed. The new pane is labeled with the basename of `path`. Arguments
- * are passed as-is, without a shell.
+ * Build the argv for `rex api call` that opens a new centered floating layer (80% x 80%)
+ * in the session of `block` and runs `nvim -c MarkdownPreview -- <path>` in it. The
+ * layer is labeled with the basename of `path` and takes focus. The payload is the
+ * JSON argument of `session.new_layer`. Arguments are passed as-is, without a shell.
  */
 export function buildRexShowArgs(block: string, path: string): string[] {
-	return ["split", "-b", block, "--split=right", "--ratio", "40", "--label", basename(path), "--", "leaf", "open", path];
+	const payload = {
+		bounds: [0.1, 0.1, 0.8, 0.8],
+		focus: true,
+		layout: {
+			block: {
+				flavor: "com.superlogical.terminal.shell",
+				label: basename(path),
+				options: { command: ["nvim", "-c", "MarkdownPreview", "--", path] },
+			},
+		},
+	};
+	return ["api", "call", "-s", block, "session.new_layer", JSON.stringify(payload)];
 }
 
 /**

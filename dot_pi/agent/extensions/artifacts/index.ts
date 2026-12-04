@@ -163,13 +163,13 @@ async function runArtifactCommand(
 		if (!picked) return;
 		const actions = [
 			"Insert reference",
-			...(process.env.REX_BLOCK ? ["Show in Rex (leaf)"] : []),
+			...(process.env.REX_BLOCK ? ["Show in Rex (nvim)"] : []),
 			"Edit",
 			"Delete",
 		];
 		const action = await ctx.ui.select(`${picked.type}:${picked.name}`, actions);
 		if (action === "Insert reference") ctx.ui.pasteToEditor(`@${picked.type}:${picked.name} `);
-		else if (action === "Show in Rex (leaf)") await showArtifact(pi, ctx, picked);
+		else if (action === "Show in Rex (nvim)") await showArtifact(pi, ctx, picked);
 		else if (action === "Edit") await editArtifact(ctx, picked);
 		else if (action === "Delete") await removeArtifact(ctx, picked);
 		return;
@@ -227,8 +227,8 @@ async function removeArtifact(ctx: ExtensionCommandContext, entry: ArtifactEntry
 }
 
 /**
- * Launch `leaf open` for `entry` in a focused right side pane beside the caller's
- * pane. The Rex session is implied by REX_BLOCK, the pane that runs pi. Returns without waiting for leaf to exit.
+ * Open `entry` in a centered Rex floating window of the session that holds REX_BLOCK,
+ * running nvim with MarkdownPreview on it. Returns without waiting for nvim to exit.
  * Notifies an error outside a Rex terminal, when `rex` exits nonzero, or when `rex`
  * is missing.
  */
@@ -244,7 +244,7 @@ async function showArtifact(pi: ExtensionAPI, ctx: ExtensionCommandContext, entr
 		return;
 	}
 	if (result.code !== 0) {
-		ctx.ui.notify(result.stderr.trim() || "rex split failed", "error");
+		ctx.ui.notify(result.stderr.trim() || "rex floating window failed", "error");
 		return;
 	}
 	ctx.ui.notify(`Showing ${entry.type}:${entry.name} in Rex`, "info");
