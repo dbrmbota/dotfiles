@@ -59,7 +59,7 @@ Before stage 1, read the context and plan the full design, so that later stages 
 1. **Skeleton**: create the classes, interfaces, types, and function/method signatures. Do not write function bodies beyond the stub.
    - Mark exactly what is public/exported and what is private.
    - Use the language's idiomatic not-implemented stub (for example `throw new Error("not implemented")`, `raise NotImplementedError`, `todo!()`) so the code still parses and type-checks.
-   - Write concise documentation on public/exported symbols. Document the contract, not the implementation.
+   - Omit doc comments on private/unexported symbols, helpers, structs, and fields, and on public symbols whose name and signature are self-explanatory. Aim for 1–2 lines of prose on a public symbol only for a non-obvious invariant, constraint, or surprising contract. Allow concise one-line-per-tag/entry parameter, return, and error docs (`@param`, `\param`, `:param:`, Google/NumPy `Args:`/`Returns:`) when they add non-obvious contract detail. Put longer contract or design notes in the Skeleton stage report outline instead.
    - Each new function body is the idiomatic not-implemented stub plus a TODO. The TODO says how you will implement the function and which dependencies you will use.
    - For changed existing functions, add a TODO at the top of the existing body that describes the intended change. Leave the existing logic unchanged.
 2. **Tests** (only if kept): write exactly the automated tests from the approved stage plan, for public/exported behavior. Write no tests beyond those. They are expected to fail, and stubs or TODOs must not be changed to make them pass.
@@ -70,7 +70,7 @@ Before stage 1, read the context and plan the full design, so that later stages 
      - logic added, changed, or left out compared to the TODO, including a skipped TODO step
      - a dependency (library, module, or helper) other than the ones the TODO names, or a new package added to a dependency manifest
      - any signature change: function or method parameters, return types, class fields, type or interface shapes
-     - a visibility or export change, or a change to a documented contract from stage 1
+     - a visibility or export change, or a change to a contract specified in stage 1 (in code comments or the stage report outline)
      - any new symbol (function, method, class, type, interface, enum, constant, module-level variable) or new file; any stage 1 symbol removed
      - any test added, removed, skipped, or changed, including expectations, fixtures, and test helpers
      - edits outside what the approved earlier stages cover: other function bodies, other files, build/lint/type-checker config
@@ -101,8 +101,8 @@ This process has a single stage.
 
 - Follow the existing patterns in the codebase.
 - Keep source easy to discover: use specific names, clear types, one spelling per concept, and tests named after the source they test.
-- Write documentation on public functions and classes. It captures the contract, not implementation details.
-- Avoid other code comments. Add one only when it explains a constraint the code cannot express.
+- Prefer self-explanatory names and types over comments. Omit doc comments on private/unexported symbols, helpers, structs, and fields, and on public symbols whose name and signature already convey what they do.
+- Aim for 1–2 lines of prose only for non-obvious decisions, invariants, constraints, workarounds, or surprising public-contract behavior that the code cannot express. Concise structured doc tags and param entries are allowed when they add non-obvious contract detail. Do not narrate code or record change history.
 - After the implementation stage, no stubs, placeholders, or TODOs may remain. The Skeleton stubs and TODOs are the only exception before then.
 
 ## Tools and reporting
