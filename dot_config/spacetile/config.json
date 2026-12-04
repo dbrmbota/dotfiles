@@ -27,6 +27,10 @@
     {
       "app" : "Firefox",
       "title" : "Extension: \\(Bitwarden Password Manager\\)"
+    },
+    {
+      "app" : "Rex",
+      "title" : "Settings"
     }
   ],
   "focusFollowsMouse" : false,
