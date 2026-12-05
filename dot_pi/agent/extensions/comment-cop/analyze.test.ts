@@ -664,3 +664,94 @@ describe("parseGitDiff with subtractBaseline", () => {
 		assert.deepEqual(summary(remaining), [["main.go", 2, "change-history"]]);
 	});
 });
+
+describe("density with unchanged lines", () => {
+	const oldBroker = [
+		"package broker",
+		"",
+		"// NewBroker creates an empty broker.",
+		"func NewBroker() *Broker {",
+		"\t// TODO: fan out to subscribers.",
+		'\tpanic("not implemented")',
+		"}",
+		"",
+		"// Subscribe registers a channel for events.",
+		"func (b *Broker) Subscribe() chan int {",
+		"\t// TODO: fan out to subscribers.",
+		'\tpanic("not implemented")',
+		"}",
+		"",
+		"// Publish sends an event to every subscriber.",
+		"func (b *Broker) Publish(event int) {",
+		"\t// TODO: fan out to subscribers.",
+		'\tpanic("not implemented")',
+		"}",
+	].join("\n");
+	const rewordedBroker = [
+		"package broker",
+		"",
+		"// NewBroker returns a broker with no subscribers yet.",
+		"func NewBroker() *Broker {",
+		"\t// TODO: fan out to subscribers.",
+		'\tpanic("not implemented")',
+		"}",
+		"",
+		"// Subscribe returns a channel that receives later events only.",
+		"func (b *Broker) Subscribe() chan int {",
+		"\t// TODO: fan out to subscribers.",
+		'\tpanic("not implemented")',
+		"}",
+		"",
+		"// Publish fans one event out to every current subscriber.",
+		"func (b *Broker) Publish(event int) {",
+		"\t// TODO: fan out to subscribers.",
+		'\tpanic("not implemented")',
+		"}",
+	].join("\n");
+
+	it("keeps rewording of docs over unchanged code quiet on write", () => {
+		const lines = extractWriteAddedLines("broker.go", rewordedBroker, oldBroker);
+		assert.deepEqual(analyze(lines), []);
+	});
+
+	it("keeps rewording of docs over unchanged code quiet on edit", () => {
+		const lines = extractEditAddedLines("broker.go", [{ oldText: oldBroker, newText: rewordedBroker }]);
+		assert.deepEqual(analyze(lines), []);
+	});
+
+	it("flags a new prose block added above unchanged code on edit", () => {
+		const lines = extractEditAddedLines("broker.go", [
+			{
+				oldText: 'func NewBroker() *Broker {\n\t// TODO: fan out to subscribers.\n\tpanic("not implemented")\n}',
+				newText: [
+					"// Subscribers see only events published after they register.",
+					"// Slow subscribers miss events instead of blocking Publish.",
+					"// Registration never waits on the channel buffer.",
+					'func NewBroker() *Broker {\n\t// TODO: fan out to subscribers.\n\tpanic("not implemented")\n}',
+				].join("\n"),
+			},
+		]);
+		assert.deepEqual(summary(analyze(lines)), [["broker.go", 1, "comment-density"]]);
+	});
+
+	it("keeps an existing narration comment quiet when a code line is added on write", () => {
+		const existing = [
+			"package broker",
+			"",
+			"// Loop through the subscribers and drop closed ones.",
+			"func prune() {",
+			"\trun()",
+			"}",
+		].join("\n");
+		const content = [
+			"package broker",
+			"",
+			"// Loop through the subscribers and drop closed ones.",
+			"func prune() {",
+			"\tclosed := 0",
+			"\trun()",
+			"}",
+		].join("\n");
+		assert.deepEqual(analyze(extractWriteAddedLines("broker.go", content, existing)), []);
+	});
+});

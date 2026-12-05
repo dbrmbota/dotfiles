@@ -11,6 +11,8 @@ export type PythonLineContext = "docstring" | "string";
 /**
  * One added line. `group` separates hunks and tool-call edits so they never merge.
  * Optional `pythonContext` and `todoExempt` carry pre-diff classification from full input text.
+ * `unchanged` marks a line whose trimmed text already exists in the old text. Unchanged code
+ * counts only between new prose lines, and unchanged lines never produce findings.
  */
 export interface AddedLine {
 	path: string;
@@ -19,6 +21,7 @@ export interface AddedLine {
 	group: number;
 	pythonContext?: PythonLineContext;
 	todoExempt?: boolean;
+	unchanged?: boolean;
 }
 
 /** One policy violation on an added line. */
@@ -273,7 +276,7 @@ export function normalizeEditInput(input: unknown): EditInput | undefined {
 
 /**
  * Added lines from the `newText` of each replacement. Lines whose trimmed text
- * already appears in that replacement's `oldText` are dropped. Each replacement
+ * already appears in that replacement's `oldText` are kept and marked `unchanged`. Each replacement
  * gets its own group, numbered from 1, so disjoint edits never merge. Python
  * files and multi-line TODO/FIXME blocks are classified before the subtraction.
  */
@@ -290,7 +293,7 @@ export function extractEditAddedLines(filePath: string, edits: EditReplacement[]
 
 /**
  * Added lines from a `write` tool content. Lines whose trimmed text already
- * appears in `existingContent` are dropped. With no existing content, every
+ * appears in `existingContent` are kept and marked `unchanged`. With no existing content, every
  * line counts. All lines share one group. Python files and multi-line TODO/FIXME
  * blocks are classified before the subtraction.
  */
@@ -364,8 +367,8 @@ function newAddedLines(
 	const todoFlags: boolean[] = marker === undefined ? [] : classifyTodoLines(texts, marker, contexts);
 	const lines: AddedLine[] = [];
 	texts.forEach((line, index) => {
-		if (removed.has(line.trim())) return;
 		const added: AddedLine = { path: filePath, number: index + 1, text: line, group };
+		if (removed.has(line.trim())) added.unchanged = true;
 		const pythonContext = contexts[index];
 		if (pythonContext !== undefined) added.pythonContext = pythonContext;
 		if (todoFlags[index]) added.todoExempt = true;
@@ -469,6 +472,9 @@ function analyzeGroup(marker: CommentMarker, lines: AddedLine[]): Finding[] {
 	let exempt: "none" | "todo" | "doctag" = "none";
 	let commentCount = 0;
 	let codeCount = 0;
+	// Unchanged code counts only when a later new prose line follows it.
+	let pendingCode = 0;
+	let spanCode = 0;
 	let firstProse: AddedLine | undefined;
 	let previous: AddedLine | undefined;
 	for (const line of lines) {
@@ -477,15 +483,17 @@ function analyzeGroup(marker: CommentMarker, lines: AddedLine[]): Finding[] {
 		if (!continuation) exempt = "none";
 		if (line.pythonContext === "string") {
 			exempt = "none";
-			if (line.text.trim() !== "") codeCount += 1;
+			if (line.text.trim() !== "" && !line.unchanged) codeCount += 1;
+			else if (line.text.trim() !== "" && firstProse !== undefined) pendingCode += 1;
 			continue;
 		}
 		const body = line.pythonContext === "docstring" ? docstringBody(line.text) : commentBody(line.text, marker);
 		if (body === undefined) {
 			exempt = "none";
-			if (line.text.trim() !== "") codeCount += 1;
+			if (line.text.trim() !== "" && !line.unchanged) codeCount += 1;
+			else if (line.text.trim() !== "" && firstProse !== undefined) pendingCode += 1;
 			const inline = inlineBody(line.text, marker);
-			if (inline !== undefined && CHANGE_HISTORY.test(inline)) {
+			if (!line.unchanged && inline !== undefined && CHANGE_HISTORY.test(inline)) {
 				findings.push({ path: line.path, number: line.number, rule: "change-history", text: inline });
 			}
 			continue;
@@ -505,22 +513,25 @@ function analyzeGroup(marker: CommentMarker, lines: AddedLine[]): Finding[] {
 		}
 		if (sectionLines.has(line.number) || exempt === "doctag" || isDocTagBody(body)) {
 			exempt = sectionLines.has(line.number) ? "none" : "doctag";
-			if (CHANGE_HISTORY.test(body)) {
+			if (!line.unchanged && CHANGE_HISTORY.test(body)) {
 				findings.push({ path: line.path, number: line.number, rule: "change-history", text: body });
 			}
 			continue;
 		}
 		if (EXEMPT.test(body) || COMMENTED_CODE.test(body)) continue;
+		if (line.unchanged) continue;
 		commentCount += 1;
 		firstProse ??= line;
+		spanCode += pendingCode;
+		pendingCode = 0;
 		findings.push(...proseFindings(line, body));
 	}
-	if (firstProse !== undefined && commentCount >= 3 && commentCount > codeCount) {
+	if (firstProse !== undefined && commentCount >= 3 && commentCount > codeCount + spanCode) {
 		findings.push({
 			path: firstProse.path,
 			number: firstProse.number,
 			rule: "comment-density",
-			text: `${commentCount} comment lines for ${codeCount} code lines in one change`,
+			text: `${commentCount} comment lines for ${codeCount + spanCode} code lines in one change`,
 		});
 	}
 	return findings;
