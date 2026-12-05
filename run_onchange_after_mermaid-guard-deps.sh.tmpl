@@ -1,0 +1,6 @@
+#!/bin/sh
+# Install mermaid-guard runtime deps (pkg {{ include "dot_pi/agent/extensions/mermaid-guard/package.json" | sha256sum }}, lock {{ include "dot_pi/agent/extensions/mermaid-guard/package-lock.json" | sha256sum }})
+set -eu
+command -v npm >/dev/null || { echo "mermaid-guard: npm not found; guard stays inactive" >&2; exit 0; }
+cd "$HOME/.pi/agent/extensions/mermaid-guard"
+npm ci --omit=dev --ignore-scripts --no-audit --no-fund
