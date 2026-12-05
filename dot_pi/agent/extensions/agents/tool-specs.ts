@@ -36,3 +36,26 @@ export function expandToolSpecs(specs: readonly string[], allNames: readonly str
 export function unresolvedSpecs(specs: readonly string[], allNames: readonly string[]): string[] {
 	return specs.filter((spec) => matchesFor(spec, allNames).length === 0);
 }
+
+export const DEFAULT_BUILTIN_TOOLS = ["read", "bash", "edit", "write"] as const;
+
+/**
+ * Resolve a `defaultTools` setting list using Pi's modifier semantics: plain names
+ * replace `DEFAULT_BUILTIN_TOOLS`, and `+name` / `-name` add or remove in list order.
+ * `undefined` gives `DEFAULT_BUILTIN_TOOLS`; an empty list disables all defaults.
+ */
+export function resolveDefaultTools(entries: readonly unknown[] | undefined): string[] {
+	if (entries === undefined) return [...DEFAULT_BUILTIN_TOOLS];
+	const list = entries.filter((entry): entry is string => typeof entry === "string");
+	const plain = list.filter((entry) => !entry.startsWith("+") && !entry.startsWith("-"));
+	const base = new Set<string>(plain.length > 0 || list.length === 0 ? plain : DEFAULT_BUILTIN_TOOLS);
+	for (const entry of list) {
+		if (entry.startsWith("+")) {
+			const name = entry.slice(1);
+			if (name) base.add(name);
+		} else if (entry.startsWith("-")) {
+			base.delete(entry.slice(1));
+		}
+	}
+	return [...base];
+}

@@ -143,4 +143,27 @@ describe("effectiveToolSpecs", () => {
 	it("starts from the baseline when def.tools is undefined and there are only grants", () => {
 		assert.deepEqual(effectiveToolSpecs(agent(), undefined, ["read"], ["fetch_content"]), ["read", "fetch_content"]);
 	});
+
+	it("appends inheritedTools, without duplicates, when def.tools is non-empty", () => {
+		assert.deepEqual(effectiveToolSpecs(agent({ tools: ["read", "bash"] }), undefined, ["read"], [], ["codemode", "bash"]), [
+			"read",
+			"bash",
+			"codemode",
+		]);
+	});
+
+	it("omits inheritedTools when def.tools is empty and there are no project tools or grants", () => {
+		assert.deepEqual(effectiveToolSpecs(agent({ tools: [] }), undefined, ["read"], [], ["codemode"]), []);
+	});
+
+	it("appends inheritedTools when def.tools is empty and a project tool or grant is present", () => {
+		assert.deepEqual(effectiveToolSpecs(agent({ tools: [] }), { tools: ["fetch_content"] }, ["read"], [], ["codemode"]), [
+			"fetch_content",
+			"codemode",
+		]);
+		assert.deepEqual(effectiveToolSpecs(agent({ tools: [] }), undefined, ["read"], ["grepper"], ["codemode"]), [
+			"grepper",
+			"codemode",
+		]);
+	});
 });

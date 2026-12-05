@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { expandToolSpecs, isToolPattern, unresolvedSpecs } from "./tool-specs.ts";
+import { expandToolSpecs, isToolPattern, resolveDefaultTools, unresolvedSpecs } from "./tool-specs.ts";
 
 const REGISTERED = ["read", "bash", "edit", "mcp__github__search", "mcp__github__create_issue", "mcp__slack__post"];
 
@@ -51,5 +51,35 @@ describe("unresolvedSpecs", () => {
 			"mcp__linear__*",
 			"gone",
 		]);
+	});
+});
+
+describe("resolveDefaultTools", () => {
+	it("returns the built-in defaults when the setting is undefined", () => {
+		assert.deepEqual(resolveDefaultTools(undefined), ["read", "bash", "edit", "write"]);
+	});
+
+	it("returns no tools for an empty list", () => {
+		assert.deepEqual(resolveDefaultTools([]), []);
+	});
+
+	it("adds codemode to the defaults with +codemode", () => {
+		assert.deepEqual(resolveDefaultTools(["+codemode"]), ["read", "bash", "edit", "write", "codemode"]);
+	});
+
+	it("removes a default with -name", () => {
+		assert.deepEqual(resolveDefaultTools(["+codemode", "-write"]), ["read", "bash", "edit", "codemode"]);
+	});
+
+	it("uses plain names as the base instead of the defaults", () => {
+		assert.deepEqual(resolveDefaultTools(["read", "grep", "+codemode"]), ["read", "grep", "codemode"]);
+	});
+
+	it("lets a later -codemode cancel an earlier +codemode", () => {
+		assert.deepEqual(resolveDefaultTools(["+codemode", "-codemode"]), ["read", "bash", "edit", "write"]);
+	});
+
+	it("deduplicates names and ignores non-string entries", () => {
+		assert.deepEqual(resolveDefaultTools(["+codemode", "+codemode", 42, null]), ["read", "bash", "edit", "write", "codemode"]);
 	});
 });

@@ -5,6 +5,13 @@
   "defaultModel": "google/gemini-4-hydrogen",
   "defaultThinkingLevel": "high",
   "tuiMode": "fullscreen",
+  "defaultTools": [
+    "+codemode"
+  ],
+  "codemode": {
+    "mode": "only",
+    "inlineBudget": 20000
+  },
   "packages": [
     "npm:pi-vim",
     "./extensions/vim-chrome",

@@ -25,7 +25,7 @@ import {
 	unknownAgentNames,
 	type ProjectConfig,
 } from "./project-config.ts";
-import { expandToolSpecs, isToolPattern, unresolvedSpecs } from "./tool-specs.ts";
+import { expandToolSpecs, isToolPattern, resolveDefaultTools, unresolvedSpecs } from "./tool-specs.ts";
 import { expandAgentVars } from "./vars.ts";
 
 const CHANGE_EVENT = "agents:change";
@@ -34,6 +34,7 @@ const SKILL_PREFIX = "skill:";
 const MCP_PREFIX = "mcp__";
 const GRANT_POLL_MS = 250;
 const GRANT_WAIT_MS = 10_000;
+const CODEMODE_TOOL = "codemode";
 
 /** Handlers the extension wiring calls. Each one is a single delegating call in `index.ts`. */
 export interface AgentsController {
@@ -108,10 +109,29 @@ export function createAgentsController(pi: ExtensionAPI): AgentsController {
 		}
 	}
 
+	function resolvedDefaultTools(): string[] {
+		if (typeof pi.getSettings === "function") {
+			try {
+				return resolveDefaultTools(pi.getSettings()?.defaultTools);
+			} catch {
+				/* settings handle unavailable; read the settings file */
+			}
+		}
+		try {
+			const parsed = JSON.parse(fs.readFileSync(path.join(agentDir(), "settings.json"), "utf-8")) as { defaultTools?: unknown };
+			return resolveDefaultTools(Array.isArray(parsed.defaultTools) ? parsed.defaultTools : undefined);
+		} catch {
+			return resolveDefaultTools(undefined);
+		}
+	}
+
+	function inheritedTools(): string[] {
+		return resolvedDefaultTools().includes(CODEMODE_TOOL) ? [CODEMODE_TOOL] : [];
+	}
+
 	/** pi's own default tools plus every extension-registered tool. */
 	function baselineTools(): string[] {
-		const base = ["read", "bash", "edit", "write"];
-		const names = new Set(base);
+		const names = new Set(resolvedDefaultTools());
 		let all: { name: string; sourceInfo?: { source?: string } }[] = [];
 		try {
 			all = pi.getAllTools() as typeof all;
@@ -156,7 +176,7 @@ export function createAgentsController(pi: ExtensionAPI): AgentsController {
 
 	/** The tool specs an agent gets this run: its own, project additions, and grants. */
 	function effectiveSpecs(def: AgentDefinition): string[] | undefined {
-		return effectiveToolSpecs(def, projectConfig[def.name], baselineTools(), grants);
+		return effectiveToolSpecs(def, projectConfig[def.name], baselineTools(), grants, inheritedTools());
 	}
 
 	/** The tool names an agent's effective specs allow, expanded against `names`. This is the set the per-turn filter keeps. */

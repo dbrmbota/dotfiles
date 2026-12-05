@@ -94,15 +94,19 @@ export function effectiveSkills(def: AgentDefinition, entry: ProjectAgentEntry |
  * The tool specs for an agent, unexpanded. When `def.tools` is defined, the
  * result is `def.tools` plus project tools plus `grants`. When it is undefined
  * and there are project tools or grants, the result starts from `baselineTools`.
- * Otherwise undefined.
+ * Otherwise undefined. A non-empty `def.tools` result also gets `inheritedTools` appended.
  */
 export function effectiveToolSpecs(
 	def: AgentDefinition,
 	entry: ProjectAgentEntry | undefined,
 	baselineTools: readonly string[],
 	grants: readonly string[],
+	inheritedTools: readonly string[] = [],
 ): string[] | undefined {
-	if (def.tools !== undefined) return union(def.tools, entry?.tools, grants);
+	if (def.tools !== undefined) {
+		const base = union(def.tools, entry?.tools, grants);
+		return base.length > 0 ? union(base, inheritedTools) : base;
+	}
 	if ((entry?.tools?.length ?? 0) > 0 || grants.length > 0) return union(baselineTools, entry?.tools, grants);
 	return undefined;
 }

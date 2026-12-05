@@ -118,6 +118,7 @@ interface Harness {
 	notices: { message: string; level: string | undefined }[];
 	autocompleteFactories: unknown[];
 	branch: unknown[];
+	settings: Record<string, unknown>;
 	picker: { render(width: number): string[] } | undefined;
 }
 
@@ -128,6 +129,10 @@ interface SetupOptions {
 	trusted?: boolean;
 	/** Entries returned by `ctx.sessionManager.getBranch()`. */
 	branch?: unknown[];
+	/** Answer for `pi.getSettings()`. Defaults to an empty object. */
+	settings?: Record<string, unknown>;
+	/** Whether pi registers the codemode builtin. Defaults to true. */
+	codemodeRegistered?: boolean;
 }
 
 const tempDirs: string[] = [];
@@ -173,7 +178,7 @@ function setup(files: Record<string, string>, options: SetupOptions = {}): Harne
 		commands: {},
 		commandList: [],
 		listeners: {},
-		toolNames: [...builtin, "ask_user", "fetch_content"],
+		toolNames: [...builtin, "ask_user", "fetch_content", ...(options.codemodeRegistered === false ? [] : ["codemode"])],
 		activeTools: [...builtin],
 		toolCalls: [],
 		thinkingLevels: [],
@@ -183,6 +188,7 @@ function setup(files: Record<string, string>, options: SetupOptions = {}): Harne
 		notices: [],
 		autocompleteFactories: [],
 		branch: options.branch ?? [],
+		settings: options.settings ?? {},
 		picker: undefined,
 	};
 
@@ -204,7 +210,7 @@ function setup(files: Record<string, string>, options: SetupOptions = {}): Harne
 			h.handlers[name] = handler;
 		},
 		getAllTools: () =>
-			h.toolNames.map((name) => ({ name, sourceInfo: { source: builtin.includes(name) ? "builtin" : "extension" } })),
+			h.toolNames.map((name) => ({ name, sourceInfo: { source: builtin.includes(name) || name === "codemode" ? "builtin" : "extension" } })),
 		getActiveTools: () => [...h.activeTools],
 		setActiveTools(names: string[]) {
 			h.toolCalls.push(names);
@@ -218,6 +224,7 @@ function setup(files: Record<string, string>, options: SetupOptions = {}): Harne
 			h.thinkingLevels.push(level);
 		},
 		getThinkingLevel: () => "high",
+		getSettings: () => h.settings,
 		sendUserMessage() {},
 		appendEntry(type: string, data: unknown) {
 			h.appendedEntries.push({ type, data });
@@ -681,5 +688,73 @@ describe("invocation tool grants", () => {
 
 		assert.deepEqual(grantEntries(h).at(-1)?.data.tools, ["late_tool"]);
 		assert.ok(options.selectedTools.includes("mcp__slow__search"));
+	});
+});
+
+describe("codemode inheritance", () => {
+	const CODEMODE_ON = { defaultTools: ["+codemode"] };
+
+	it("chat activates codemode on session_start when defaultTools includes +codemode", async () => {
+		const h = setup({ "agents/chat.md": CHAT_MD, "agents/build.md": BUILD_MD }, { settings: CODEMODE_ON });
+
+		await start(h);
+
+		assert.deepEqual(h.toolCalls.at(-1), ["read", "bash", "edit", "write", "codemode", "ask_user", "fetch_content"]);
+	});
+
+	it("a named agent with tools: read, bash activates codemode and does not gain edit or write", async () => {
+		const h = setup({ "agents/chat.md": CHAT_MD, "agents/build.md": BUILD_MD }, { settings: CODEMODE_ON });
+		await start(h);
+
+		await switchTo(h, "build");
+
+		assert.deepEqual(h.toolCalls.at(-1), ["read", "bash", "codemode"]);
+	});
+
+	it("neither chat nor named agents activate codemode when defaultTools omits it or cancels it", async () => {
+		for (const settings of [{}, { defaultTools: ["+codemode", "-codemode"] }]) {
+			const h = setup({ "agents/chat.md": CHAT_MD, "agents/build.md": BUILD_MD }, { settings });
+			await start(h);
+			assert.equal(h.activeTools.includes("codemode"), false);
+
+			await switchTo(h, "build");
+
+			assert.deepEqual(h.toolCalls.at(-1), ["read", "bash"]);
+		}
+	});
+
+	it("before_agent_start keeps an active codemode and respects a manual /tools toggle-off", async () => {
+		const h = setup({ "agents/chat.md": CHAT_MD, "agents/build.md": BUILD_MD }, { settings: CODEMODE_ON });
+		await start(h);
+		await switchTo(h, "build");
+
+		const kept = await startRun(h, ["read", "bash", "codemode"]);
+		const toggledOff = await startRun(h, ["read", "bash"]);
+
+		assert.deepEqual(kept.selectedTools, ["read", "bash", "codemode"]);
+		assert.deepEqual(toggledOff.selectedTools, ["read", "bash"]);
+	});
+
+	it("an unregistered codemode (for example via -builtin:codemode) emits no unknown-tool warning", async () => {
+		const h = setup({ "agents/chat.md": CHAT_MD, "agents/build.md": BUILD_MD }, { settings: CODEMODE_ON, codemodeRegistered: false });
+		await start(h);
+
+		await switchTo(h, "build");
+
+		assert.deepEqual(h.toolCalls.at(-1), ["read", "bash"]);
+		assert.deepEqual(h.notices.filter((notice) => notice.level === "warning"), []);
+	});
+
+	it("resuming after +codemode is removed from settings drops codemode from the active agent", async () => {
+		const h = setup({ "agents/chat.md": CHAT_MD, "agents/build.md": BUILD_MD }, { settings: CODEMODE_ON });
+		await start(h);
+		await switchTo(h, "build");
+		assert.equal(h.activeTools.includes("codemode"), true);
+
+		h.settings = {};
+		h.branch = [{ type: "custom", customType: "active-agent", data: { name: "build" } }];
+		await start(h);
+
+		assert.deepEqual(h.toolCalls.at(-1), ["read", "bash"]);
 	});
 });
