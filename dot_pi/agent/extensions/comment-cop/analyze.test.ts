@@ -543,6 +543,103 @@ describe("extractEditAddedLines", () => {
 	});
 });
 
+describe("pre-diff TODO classification", () => {
+	it("exempts a narration continuation inside an existing // TODO block", () => {
+		const lines = extractEditAddedLines("stub.ts", [
+			{
+				oldText: "// TODO: Port the loop from the gist.\nstub();",
+				newText:
+					"// TODO: Port the loop from the gist.\n// Loop through all rows and keep the first match.\nstub();",
+			},
+		]);
+		assert.deepEqual(analyze(lines), []);
+	});
+
+	it("exempts 3+ continuation lines inside an existing // TODO block without comment-density", () => {
+		const lines = extractEditAddedLines("stub.ts", [
+			{
+				oldText: "// TODO: Port the loop from the gist.\nstub();",
+				newText: [
+					"// TODO: Port the loop from the gist.",
+					"// Loop through all rows.",
+					"// Set the result from the previous run.",
+					"// Keep the first match only.",
+					"stub();",
+				].join("\n"),
+			},
+		]);
+		assert.deepEqual(analyze(lines), []);
+	});
+
+	it("exempts continuation lines inside an existing /* TODO */ or /* FIXME */ block", () => {
+		const todo = extractEditAddedLines("stub.ts", [
+			{
+				oldText: "/* TODO: Port the loop from the gist.\n */\nstub();",
+				newText:
+					"/* TODO: Port the loop from the gist.\n * Loop through the rows and return the first match.\n * Set the result from the previous run.\n */\nstub();",
+			},
+		]);
+		const fixme = extractEditAddedLines("stub.ts", [
+			{
+				oldText: "/*\n * FIXME: the stub is not implemented yet.\n */\nstub();",
+				newText:
+					"/*\n * FIXME: the stub is not implemented yet.\n * Loop through the rows and return the first match.\n */\nstub();",
+			},
+		]);
+		assert.deepEqual(analyze(todo), []);
+		assert.deepEqual(analyze(fixme), []);
+	});
+
+	it("exempts continuation lines inside a Python # TODO block or TODO docstring", () => {
+		const comment = extractEditAddedLines("stub.py", [
+			{
+				oldText: "# TODO: Port the loop from the gist.\nstub()",
+				newText:
+					"# TODO: Port the loop from the gist.\n# Loop through all rows and keep the first match.\nstub()",
+			},
+		]);
+		const docstring = extractEditAddedLines("stub.py", [
+			{
+				oldText: 'def run():\n    """TODO: Port the loop from the gist.\n    """\n    raise NotImplementedError()',
+				newText:
+					'def run():\n    """TODO: Port the loop from the gist.\n    Loop through all rows and keep the first match.\n    """\n    raise NotImplementedError()',
+			},
+		]);
+		assert.deepEqual(analyze(comment), []);
+		assert.deepEqual(analyze(docstring), []);
+	});
+
+	it("exempts continuation lines added under an unchanged // TODO header in a write", () => {
+		const existing = "// TODO: Port the loop from the gist.\nstub();";
+		const content = [
+			"// TODO: Port the loop from the gist.",
+			"// Loop through all rows and keep the first match.",
+			"// Set the result from the previous run.",
+			"stub();",
+		].join("\n");
+		assert.deepEqual(analyze(extractWriteAddedLines("stub.ts", content, existing)), []);
+	});
+
+	it("still flags narration after an unchanged empty // line or code line", () => {
+		const afterEmpty = extractEditAddedLines("stub.ts", [
+			{
+				oldText: "// TODO: Port the loop from the gist.\n//\nstub();",
+				newText:
+					"// TODO: Port the loop from the gist.\n// Loop through the rows.\n//\n// Loop through all rows again.\nstub();",
+			},
+		]);
+		const afterCode = extractEditAddedLines("stub.ts", [
+			{
+				oldText: "// TODO: Port the loop from the gist.\nstub();",
+				newText:
+					"// TODO: Port the loop from the gist.\n// Loop through the rows.\nstub();\n// Loop through all rows again.",
+			},
+		]);
+		assert.deepEqual(summary(analyze(afterEmpty)), [["stub.ts", 4, "code-narration"]]);
+		assert.deepEqual(summary(analyze(afterCode)), [["stub.ts", 4, "code-narration"]]);
+	});
+});
+
 describe("parseGitDiff with subtractBaseline", () => {
 	it("ignores pre-existing findings and catches a newly added duplicate", () => {
 		const baselineDiff = [

@@ -62,6 +62,7 @@ Before stage 1, read the context and plan the full design, so that later stages 
    - Omit doc comments on private/unexported symbols, helpers, structs, and fields, and on public symbols whose name and signature are self-explanatory. Aim for 1–2 lines of prose on a public symbol only for a non-obvious invariant, constraint, or surprising contract. Allow concise one-line-per-tag/entry parameter, return, and error docs (`@param`, `\param`, `:param:`, Google/NumPy `Args:`/`Returns:`) when they add non-obvious contract detail. Put longer contract or design notes in the Skeleton stage report outline instead.
    - Each new function body is the idiomatic not-implemented stub plus a TODO. The TODO says how you will implement the function and which dependencies you will use.
    - For changed existing functions, add a TODO at the top of the existing body that describes the intended change. Leave the existing logic unchanged.
+   - Format multi-step Skeleton TODOs across multiple short contiguous comment lines (~80–100 chars max, no empty comment lines inside the block), using concise bullets or steps so diffs stay readable. Do not pack a long TODO onto a single line; transient Skeleton TODOs are exempt from the 1–2 line prose and no-narration comment rules.
 2. **Tests** (only if kept): write exactly the automated tests from the approved stage plan, for public/exported behavior. Write no tests beyond those. They are expected to fail, and stubs or TODOs must not be changed to make them pass.
 3. **Implementation**: replace all TODOs and stubs with the real implementation and remove the TODO comments. Then run the relevant checks and any existing test suites.
    - Manual checks from the plan: run the ones you can do yourself (commands, dry-runs, `chezmoi diff`, etc.) and report the results. List the checks that need a human (visual or interactive) as steps for the user.
@@ -102,7 +103,7 @@ This process has a single stage.
 - Follow the existing patterns in the codebase.
 - Keep source easy to discover: use specific names, clear types, one spelling per concept, and tests named after the source they test.
 - Prefer self-explanatory names and types over comments. Omit doc comments on private/unexported symbols, helpers, structs, and fields, and on public symbols whose name and signature already convey what they do.
-- Aim for 1–2 lines of prose only for non-obvious decisions, invariants, constraints, workarounds, or surprising public-contract behavior that the code cannot express. Concise structured doc tags and param entries are allowed when they add non-obvious contract detail. Do not narrate code or record change history.
+- Aim for 1–2 lines of prose only for non-obvious decisions, invariants, constraints, workarounds, or surprising public-contract behavior that the code cannot express. Concise structured doc tags and param entries are allowed when they add non-obvious contract detail. Do not narrate code or record change history. (Transient Skeleton TODO blocks are exempt and should be wrapped across short contiguous comment lines.)
 - After the implementation stage, no stubs, placeholders, or TODOs may remain. The Skeleton stubs and TODOs are the only exception before then.
 
 ## Tools and reporting

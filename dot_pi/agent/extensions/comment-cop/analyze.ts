@@ -10,7 +10,7 @@ export type PythonLineContext = "docstring" | "string";
 
 /**
  * One added line. `group` separates hunks and tool-call edits so they never merge.
- * `pythonContext` is set when a Python classification ran for the line.
+ * Optional `pythonContext` and `todoExempt` carry pre-diff classification from full input text.
  */
 export interface AddedLine {
 	path: string;
@@ -18,6 +18,7 @@ export interface AddedLine {
 	text: string;
 	group: number;
 	pythonContext?: PythonLineContext;
+	todoExempt?: boolean;
 }
 
 /** One policy violation on an added line. */
@@ -46,7 +47,8 @@ export type Baseline = Map<string, number>;
 export const POLICY =
 	"Comments explain only non-obvious decisions, constraints, safety invariants, or workarounds. " +
 	"Do not narrate what code does or record change history; git holds history. Keep comments to " +
-	"one or two tight lines unless a longer explanation is genuinely necessary.";
+	"one or two tight lines unless a longer explanation is genuinely necessary. Contiguous " +
+	"multi-line TODO/FIXME blocks are exempt.";
 
 type CommentMarker = "//" | "#" | "--";
 
@@ -273,7 +275,7 @@ export function normalizeEditInput(input: unknown): EditInput | undefined {
  * Added lines from the `newText` of each replacement. Lines whose trimmed text
  * already appears in that replacement's `oldText` are dropped. Each replacement
  * gets its own group, numbered from 1, so disjoint edits never merge. Python
- * files are classified before the subtraction.
+ * files and multi-line TODO/FIXME blocks are classified before the subtraction.
  */
 export function extractEditAddedLines(filePath: string, edits: EditReplacement[]): AddedLine[] {
 	return edits.flatMap((edit, index) =>
@@ -289,8 +291,8 @@ export function extractEditAddedLines(filePath: string, edits: EditReplacement[]
 /**
  * Added lines from a `write` tool content. Lines whose trimmed text already
  * appears in `existingContent` are dropped. With no existing content, every
- * line counts. All lines share one group. Python files are classified before
- * the subtraction.
+ * line counts. All lines share one group. Python files and multi-line TODO/FIXME
+ * blocks are classified before the subtraction.
  */
 export function extractWriteAddedLines(
 	filePath: string,
@@ -358,17 +360,43 @@ function newAddedLines(
 ): AddedLine[] {
 	const texts = text.split("\n");
 	const contexts = isPythonPath(filePath) ? classifyPythonLines(texts) : [];
+	const marker = markerFor(filePath);
+	const todoFlags: boolean[] = marker === undefined ? [] : classifyTodoLines(texts, marker, contexts);
 	const lines: AddedLine[] = [];
 	texts.forEach((line, index) => {
 		if (removed.has(line.trim())) return;
+		const added: AddedLine = { path: filePath, number: index + 1, text: line, group };
 		const pythonContext = contexts[index];
-		lines.push(
-			pythonContext === undefined
-				? { path: filePath, number: index + 1, text: line, group }
-				: { path: filePath, number: index + 1, text: line, group, pythonContext },
-		);
+		if (pythonContext !== undefined) added.pythonContext = pythonContext;
+		if (todoFlags[index]) added.todoExempt = true;
+		lines.push(added);
 	});
 	return lines;
+}
+
+function classifyTodoLines(
+	lines: string[],
+	marker: CommentMarker,
+	pythonContexts: (PythonLineContext | undefined)[],
+): boolean[] {
+	let inTodo = false;
+	return lines.map((line, index) => {
+		const context = pythonContexts[index];
+		if (context === "string") {
+			inTodo = false;
+			return false;
+		}
+		const body = context === "docstring" ? docstringBody(line) : commentBody(line, marker);
+		if (body === undefined || body === "") {
+			inTodo = false;
+			return false;
+		}
+		if (inTodo || TODO_LINE.test(body)) {
+			inTodo = true;
+			return true;
+		}
+		return false;
+	});
 }
 
 function attachMissingPythonContext(path: string, lines: AddedLine[]): AddedLine[] {
@@ -463,6 +491,10 @@ function analyzeGroup(marker: CommentMarker, lines: AddedLine[]): Finding[] {
 			continue;
 		}
 		if (body === "") {
+			exempt = "none";
+			continue;
+		}
+		if (line.todoExempt) {
 			exempt = "none";
 			continue;
 		}
