@@ -1,0 +1,11 @@
+{
+  "name": "markdown-preview",
+  "private": true,
+  "type": "module",
+  "pi": {
+    "extensions": ["./index.ts"]
+  },
+  "scripts": {
+    "test": "node --test"
+  }
+}
