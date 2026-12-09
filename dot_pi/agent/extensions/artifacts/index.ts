@@ -19,12 +19,13 @@ import {
 	applyRefCompletion,
 	buildRefHint,
 	buildRefSuggestions,
-	buildRexShowArgs,
 	buildStorePrompt,
 	completeArtifactArgs,
 	extractRefToken,
 	isRefHintToken,
 	parseArtifactArg,
+	probeMarkdownPreview,
+	requestMarkdownPreview,
 	substituteRefs,
 	type StorableType,
 } from "./refs.ts";
@@ -163,13 +164,13 @@ async function runArtifactCommand(
 		if (!picked) return;
 		const actions = [
 			"Insert reference",
-			...(process.env.REX_BLOCK ? ["Show in Rex (nvim)"] : []),
+			...(probeMarkdownPreview(pi.events) ? ["Show"] : []),
 			"Edit",
 			"Delete",
 		];
 		const action = await ctx.ui.select(`${picked.type}:${picked.name}`, actions);
 		if (action === "Insert reference") ctx.ui.pasteToEditor(`@${picked.type}:${picked.name} `);
-		else if (action === "Show in Rex (nvim)") await showArtifact(pi, ctx, picked);
+		else if (action === "Show") await showArtifact(pi, ctx, picked);
 		else if (action === "Edit") await editArtifact(ctx, picked);
 		else if (action === "Delete") await removeArtifact(ctx, picked);
 		return;
@@ -226,28 +227,14 @@ async function removeArtifact(ctx: ExtensionCommandContext, entry: ArtifactEntry
 	ctx.ui.notify(`Deleted ${entry.type}:${entry.name}`, "info");
 }
 
-/**
- * Open `entry` in a centered Rex floating window of the session that holds REX_BLOCK,
- * running nvim with MarkdownPreview on it. Returns without waiting for nvim to exit.
- * Notifies an error outside a Rex terminal, when `rex` exits nonzero, or when `rex`
- * is missing.
- */
+/** Request markdown preview for `entry` over `pi.events` and notify the outcome. */
 async function showArtifact(pi: ExtensionAPI, ctx: ExtensionCommandContext, entry: ArtifactEntry): Promise<void> {
-	const block = process.env.REX_BLOCK;
-	if (!block) {
-		ctx.ui.notify("/artifact show needs a Rex terminal", "error");
+	const result = await requestMarkdownPreview(pi.events, entry.path, ctx.cwd);
+	if (!result.ok) {
+		ctx.ui.notify(result.error, "error");
 		return;
 	}
-	const result = await pi.exec("rex", buildRexShowArgs(block, entry.path), { timeout: 5000 }).catch(() => undefined);
-	if (!result) {
-		ctx.ui.notify("rex not found", "error");
-		return;
-	}
-	if (result.code !== 0) {
-		ctx.ui.notify(result.stderr.trim() || "rex floating window failed", "error");
-		return;
-	}
-	ctx.ui.notify(`Showing ${entry.type}:${entry.name} in Rex`, "info");
+	ctx.ui.notify(`Showing ${entry.type}:${entry.name}`, "info");
 }
 
 /** Register the `input` handler, the commands, the autocomplete provider, and the lifecycle handlers. */

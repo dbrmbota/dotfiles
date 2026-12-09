@@ -18,6 +18,20 @@ export type PreviewStatFn = (filePath: string) => { isFile(): boolean };
 
 export type PreviewResult = { ok: true; path: string } | { ok: false; error: string };
 
+export const MARKDOWN_PREVIEW_PROBE_EVENT = "markdown-preview:probe";
+export const MARKDOWN_PREVIEW_OPEN_EVENT = "markdown-preview:open";
+
+export interface PreviewProbeRequest {
+	available: boolean;
+}
+
+export interface PreviewOpenRequest {
+	path: string;
+	cwd?: string;
+	handled: boolean;
+	resolve: (result: PreviewResult) => void;
+}
+
 const MARKDOWN_EXTENSION_RE = /\.(md|markdown|mdx)$/i;
 const REX_TIMEOUT_MS = 5000;
 
@@ -43,13 +57,13 @@ export function validatePreviewTarget(resolvedPath: string, statFn: PreviewStatF
 
 export function buildRexPreviewArgs(block: string, filePath: string): string[] {
 	const payload = {
-		bounds: [0.1, 0.1, 0.8, 0.8],
+		bounds: [0.05, 0.075, 0.9, 0.85],
 		focus: true,
 		layout: {
 			block: {
 				flavor: "com.superlogical.terminal.shell",
 				label: basename(filePath),
-				options: { command: ["nvim", "-c", "MarkdownPreview", "--", filePath] },
+				options: { command: ["mdd", "--", filePath] },
 			},
 		},
 	};
@@ -66,7 +80,7 @@ export async function openMarkdownPreview(opts: {
 	stat?: PreviewStatFn;
 }): Promise<PreviewResult> {
 	if (!opts.block) {
-		return { ok: false, error: "REX_BLOCK is not set: /preview needs a Rex terminal" };
+		return { ok: false, error: "REX_BLOCK is not set: markdown preview needs a Rex terminal" };
 	}
 	const resolved = resolveMarkdownPath(opts.rawPath, opts.cwd, opts.homeDir);
 	const target = validatePreviewTarget(resolved, opts.stat ?? ((filePath) => statSync(filePath)));
@@ -81,4 +95,46 @@ export async function openMarkdownPreview(opts: {
 		return { ok: false, error: result.stderr.trim() || "rex floating window failed" };
 	}
 	return { ok: true, path: resolved };
+}
+
+function isProbeRequest(data: unknown): data is PreviewProbeRequest {
+	return (
+		data !== null &&
+		typeof data === "object" &&
+		!Array.isArray(data) &&
+		typeof (data as { available?: unknown }).available === "boolean"
+	);
+}
+
+function isOpenRequest(data: unknown): data is PreviewOpenRequest {
+	if (data === null || typeof data !== "object" || Array.isArray(data)) return false;
+	const candidate = data as Record<string, unknown>;
+	return (
+		typeof candidate.path === "string" &&
+		(candidate.cwd === undefined || typeof candidate.cwd === "string") &&
+		typeof candidate.handled === "boolean" &&
+		typeof candidate.resolve === "function"
+	);
+}
+
+export function handlePreviewProbe(data: unknown, canPreview: () => boolean): void {
+	if (!isProbeRequest(data)) return;
+	data.available = data.available || canPreview();
+}
+
+export function handlePreviewOpen(
+	data: unknown,
+	open: (rawPath: string, cwd?: string) => Promise<PreviewResult>,
+): void {
+	if (!isOpenRequest(data) || data.handled) return;
+	// Claim synchronously before awaiting so EventBus callers detect an active handler immediately.
+	data.handled = true;
+	try {
+		open(data.path, data.cwd).then(
+			(result) => data.resolve(result),
+			(err) => data.resolve({ ok: false, error: err instanceof Error ? err.message : String(err) }),
+		);
+	} catch (err) {
+		data.resolve({ ok: false, error: err instanceof Error ? err.message : String(err) });
+	}
 }

@@ -8,7 +8,6 @@
  * tests can pass a stub instead of pi-tui's `fuzzyFilter`.
  */
 
-import { basename } from "node:path";
 import { ARTIFACT_NAME_RE, ARTIFACT_TYPES, type ArtifactEntry, type ArtifactType } from "./store.ts";
 
 /**
@@ -53,25 +52,33 @@ export function parseArtifactArg(arg: string): { type: ArtifactType; name: strin
 	return { type, name };
 }
 
-/**
- * Build the argv for `rex api call` that opens a new centered floating layer (80% x 80%)
- * in the session of `block` and runs `nvim -c MarkdownPreview -- <path>` in it. The
- * layer is labeled with the basename of `path` and takes focus. The payload is the
- * JSON argument of `session.new_layer`. Arguments are passed as-is, without a shell.
- */
-export function buildRexShowArgs(block: string, path: string): string[] {
-	const payload = {
-		bounds: [0.1, 0.1, 0.8, 0.8],
-		focus: true,
-		layout: {
-			block: {
-				flavor: "com.superlogical.terminal.shell",
-				label: basename(path),
-				options: { command: ["nvim", "-c", "MarkdownPreview", "--", path] },
-			},
-		},
-	};
-	return ["api", "call", "-s", block, "session.new_layer", JSON.stringify(payload)];
+export const MARKDOWN_PREVIEW_PROBE_EVENT = "markdown-preview:probe";
+export const MARKDOWN_PREVIEW_OPEN_EVENT = "markdown-preview:open";
+
+export interface PreviewEventEmitter {
+	emit(channel: string, data: unknown): void;
+}
+
+export type MarkdownPreviewResult = { ok: true; path: string } | { ok: false; error: string };
+
+export function probeMarkdownPreview(events: PreviewEventEmitter): boolean {
+	const probe = { available: false };
+	events.emit(MARKDOWN_PREVIEW_PROBE_EVENT, probe);
+	return probe.available;
+}
+
+export function requestMarkdownPreview(
+	events: PreviewEventEmitter,
+	path: string,
+	cwd?: string,
+): Promise<MarkdownPreviewResult> {
+	return new Promise((resolve) => {
+		const req = { path, cwd, handled: false, resolve };
+		events.emit(MARKDOWN_PREVIEW_OPEN_EVENT, req);
+		if (!req.handled) {
+			resolve({ ok: false, error: "markdown-preview extension is not available" });
+		}
+	});
 }
 
 /**

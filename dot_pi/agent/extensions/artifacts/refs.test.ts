@@ -2,10 +2,11 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
 	ARTIFACT_REF_RE,
+	MARKDOWN_PREVIEW_OPEN_EVENT,
+	MARKDOWN_PREVIEW_PROBE_EVENT,
 	applyRefCompletion,
 	buildRefHint,
 	buildRefSuggestions,
-	buildRexShowArgs,
 	buildStorePrompt,
 	completeArtifactArgs,
 	extractRefToken,
@@ -13,8 +14,12 @@ import {
 	isRefHintToken,
 	normalizeRemoteUrl,
 	parseArtifactArg,
+	probeMarkdownPreview,
+	requestMarkdownPreview,
 	substituteRefs,
 	type FuzzyFn,
+	type MarkdownPreviewResult,
+	type PreviewEventEmitter,
 } from "./refs.ts";
 import type { ArtifactEntry, ArtifactType } from "./store.ts";
 
@@ -228,50 +233,81 @@ describe("applyRefCompletion", () => {
 	});
 });
 
-describe("buildRexShowArgs", () => {
-	/** The parsed JSON payload, the sixth argv element. */
-	function payloadOf(args: string[]): unknown {
-		return JSON.parse(args[5]);
-	}
-
-	it("builds rex api call argv for session.new_layer in the block's session", () => {
-		const args = buildRexShowArgs("b1", "/x/y.md");
-		assert.equal(args.length, 6);
-		assert.deepEqual(args.slice(0, 5), ["api", "call", "-s", "b1", "session.new_layer"]);
-	});
-
-	it("sends a centered, focused nvim MarkdownPreview layer as the parsed payload", () => {
-		assert.deepEqual(payloadOf(buildRexShowArgs("b1", "/x/y.md")), {
-			bounds: [0.1, 0.1, 0.8, 0.8],
-			focus: true,
-			layout: {
-				block: {
-					flavor: "com.superlogical.terminal.shell",
-					label: "y.md",
-					options: {
-						command: ["nvim", "-c", "MarkdownPreview", "--", "/x/y.md"],
-					},
-				},
+describe("probeMarkdownPreview", () => {
+	it("returns false when no listener responds on markdown-preview:probe", () => {
+		const emitted: Array<{ channel: string; data: unknown }> = [];
+		const events: PreviewEventEmitter = {
+			emit(channel, data) {
+				emitted.push({ channel, data });
 			},
-		});
+		};
+		assert.equal(probeMarkdownPreview(events), false);
+		assert.equal(emitted.length, 1);
+		assert.equal(emitted[0].channel, MARKDOWN_PREVIEW_PROBE_EVENT);
+		assert.deepEqual(emitted[0].data, { available: false });
 	});
 
-	it("labels the layer with the basename of a nested path", () => {
-		const payload = payloadOf(buildRexShowArgs("b1", "/a/b/c/report.md")) as {
-			layout: { block: { label: string } };
+	it("returns true when a listener sets available to true", () => {
+		const events: PreviewEventEmitter = {
+			emit(channel, data) {
+				if (channel === MARKDOWN_PREVIEW_PROBE_EVENT && data && typeof data === "object") {
+					(data as { available: boolean }).available = true;
+				}
+			},
 		};
-		assert.equal(payload.layout.block.label, "report.md");
+		assert.equal(probeMarkdownPreview(events), true);
+	});
+});
+
+describe("requestMarkdownPreview", () => {
+	it("resolves immediately with an unavailable error when no listener claims handled", async () => {
+		const emitted: Array<{ channel: string; data: unknown }> = [];
+		const events: PreviewEventEmitter = {
+			emit(channel, data) {
+				emitted.push({ channel, data });
+			},
+		};
+		const result = await requestMarkdownPreview(events, "/store/plan/foo.md", "/proj");
+		assert.equal(emitted.length, 1);
+		assert.equal(emitted[0].channel, MARKDOWN_PREVIEW_OPEN_EVENT);
+		assert.deepEqual(result, { ok: false, error: "markdown-preview extension is not available" });
 	});
 
-	it("keeps a path with spaces and nested directories as one command argument", () => {
-		const path = "/Users/me/my notes/nested dir/plan doc.md";
-		const args = buildRexShowArgs("b1", path);
-		assert.equal(args.length, 6);
-		const payload = payloadOf(args) as {
-			layout: { block: { label: string; options: { command: string[] } } };
+	it("forwards path and cwd and resolves with the listener's ok=true result", async () => {
+		const seen: Array<{ path: string; cwd?: string }> = [];
+		const events: PreviewEventEmitter = {
+			emit(channel, data) {
+				if (channel !== MARKDOWN_PREVIEW_OPEN_EVENT || !data || typeof data !== "object") return;
+				const req = data as {
+					path: string;
+					cwd?: string;
+					handled: boolean;
+					resolve: (result: MarkdownPreviewResult) => void;
+				};
+				req.handled = true;
+				seen.push({ path: req.path, cwd: req.cwd });
+				queueMicrotask(() => req.resolve({ ok: true, path: req.path }));
+			},
 		};
-		assert.equal(payload.layout.block.label, "plan doc.md");
-		assert.deepEqual(payload.layout.block.options.command, ["nvim", "-c", "MarkdownPreview", "--", path]);
+		const result = await requestMarkdownPreview(events, "/store/plan/foo.md", "/proj");
+		assert.deepEqual(seen, [{ path: "/store/plan/foo.md", cwd: "/proj" }]);
+		assert.deepEqual(result, { ok: true, path: "/store/plan/foo.md" });
+	});
+
+	it("resolves with the listener's ok=false error result", async () => {
+		const events: PreviewEventEmitter = {
+			emit(channel, data) {
+				if (channel !== MARKDOWN_PREVIEW_OPEN_EVENT || !data || typeof data !== "object") return;
+				const req = data as {
+					handled: boolean;
+					resolve: (result: MarkdownPreviewResult) => void;
+				};
+				req.handled = true;
+				queueMicrotask(() => req.resolve({ ok: false, error: "preview failed" }));
+			},
+		};
+		const result = await requestMarkdownPreview(events, "/store/plan/foo.md");
+		assert.deepEqual(result, { ok: false, error: "preview failed" });
 	});
 });
 
