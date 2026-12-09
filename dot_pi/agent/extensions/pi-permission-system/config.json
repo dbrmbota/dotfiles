@@ -210,6 +210,7 @@
       "pi *": "ask",
       "pi --version": "allow",
       "pi list": "allow",
+      "pi --help": "allow",
       "pi auth *": {
         "action": "deny",
         "reason": "Never print credentials."
@@ -241,9 +242,11 @@
       "rex run *": "ask",
       "rex run --help": "allow",
       "rex send *": "ask",
+      "rex send --help": "allow",
       "rex send-key *": "ask",
+      "rex send-key --help": "allow",
       "rex do *": "ask",
-      "rex do --hell": "allow",
+      "rex do --help": "allow",
       "rex api call *": "ask",
       "rex api call --help": "allow",
       "herdr-app do *": "ask",
