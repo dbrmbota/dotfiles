@@ -77,6 +77,9 @@ eval "$(dotnet completions script zsh)"
 # ngrok
 eval "$(ngrok completion)"
 
+# fzf
+source <(fzf --zsh)
+
 # --- Completion tweaks -------------------------------------------------------
 # Case-insensitive completion (like bash with completion-ignore-case)
 zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}'
