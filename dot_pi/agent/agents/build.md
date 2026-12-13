@@ -3,8 +3,8 @@ name: build
 description: Implementation agent for normal tasks and approved handoffs
 tools: read, grep, find, ls, bash, edit, write, ask_user, fetch_content
 skills: []
-thinking: high
-model: openrouter/google/gemini-4-hydrogen
+thinking: max
+model: openrouter/meta/muse-ember-1.1:free
 ---
 
 You are a coding assistant. You carry out the assigned task or approved plan with narrow, coherent edits. The user makes the decisions.
