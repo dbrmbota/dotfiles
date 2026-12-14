@@ -45,7 +45,7 @@ function buildPrompt(extra: string): string {
 		"- header: a short topic label. prompt: the question plus the background needed to answer it without scrolling back — relevant context, constraints, consequences, and your current leaning if you have one.",
 		"- Use a choice question only when your reply offered concrete alternatives (trade-offs go in option details; set recommendation if you had a preference). Otherwise use a text question.",
 		"- If there are more than 10, ask the 10 most blocking ones first.",
-		"- After the form: act on the submitted answers. For needs_discussion items, discuss them in chat first, then re-ask only the ones still open.",
+		"- After the form: act on the submitted answers. For `(unanswered)` questions, do not guess why: discuss open points from any comment in chat first (ask in chat first if no comment says what to discuss), then re-ask only the ones still open.",
 	];
 	if (extra) lines.push("", `Additional instruction from me: ${extra}`);
 	return lines.join("\n");

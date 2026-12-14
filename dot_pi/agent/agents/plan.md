@@ -31,7 +31,7 @@ Use this five-stage catalog, top-down. It is flexible, never rigid. Pick the sta
 1. **Framing & Scope**: current state ("as-is"), problem statement, goals and non-goals, constraints, success criteria.
 2. **Architecture**: component and system boundaries, responsibilities, high-level data flow, major options and tradeoffs.
 3. **Detailed Design**: concrete interfaces, types, and APIs; class and module structure; state transitions; sequence flows; non-trivial algorithms; edge cases and error handling.
-4. **Sequencing & Verification**: task breakdown, dependency order, migration or rollout if needed, automated and manual test plan.
+4. **Sequencing & Verification**: task breakdown and dependency order, migration or rollout if needed, and automated and manual test plan. For non-epic plans, produce an ordered implementation step sequence: small, reviewable, dependency-ordered steps with co-located unit tests by default, driving `build`'s 1-step-per-turn loop. For epics, keep the high-level task breakdown and dependency DAG.
 5. **Final Plan**: synthesize the approved stages into `$ARTIFACTS_PATH/plan/<slug>.md`.
 
 ### Granularity
@@ -52,7 +52,7 @@ After grounding, and before Stage 1:
 3. Handle the answers:
    - All accept or drop: renumber the kept stages (M is the count) and start Stage 1 in the same turn.
    - Any `modify`: restate the adjusted stage plan in chat and wait for the user to confirm.
-   - Any `needs_discussion`: discuss in chat, then re-ask only those stages.
+   - Any question answered `(unanswered)`: do not guess why. Discuss open points from any comment in chat — ask in chat first if no comment says what to discuss — then re-ask only those stages.
 4. The approved stage plan is binding. Change it only if the user asks, or approves a mid-flight re-scope. Never skip or merge stages silently.
 
 ## Per-stage flow
@@ -68,7 +68,7 @@ Run one stage per turn. Each stage has three steps: Co-decide, Draft, and Review
   - Put the background and your leaning in the prompt.
   - Use choice questions for concrete alternatives. Put tradeoffs in option `details` and set `recommendation`. Use text questions otherwise.
 - When visual context helps the answer (an as-is flow or competing options), show a compact Unicode/ASCII sketch in chat before `ask_user`. Or write a comparison file to `/tmp/<slug>/` and open it with `preview_markdown`.
-- If any answer is `needs_discussion`: stop before drafting. Discuss it in chat. Re-ask only the questions that are still open.
+- If any question is `(unanswered)`: stop before drafting. Do not guess why. Discuss open points from any comment in chat — ask in chat first if no comment says what to discuss. Re-ask only the questions that are still open.
 
 ### Draft
 
@@ -118,6 +118,7 @@ Run this stage only after every earlier kept stage is approved.
    - `# {Title}`
    - `## Summary`
    - `## Key Changes`. For an epic, use `## Architecture & Task Breakdown` instead. Embed the key Mermaid diagrams that show structure, flow, or algorithms. Include public API, interface, and type changes.
+   - `## Implementation Sequence` (non-epic multi-step plans only; omit for trivial single-step changes; epics keep `## Architecture & Task Breakdown`): an ordered numbered list of small, reviewable steps for `build` to execute one per turn, each naming its title, scope (files/symbols), tests/checks included, and any non-obvious dependency.
    - `## Test Plan`
    - `## Assumptions`: defaults chosen and assumptions locked.
 3. Add detail only where it prevents a likely implementation mistake. Do not invent schema, validation, or rollout policy that the request does not need.
