@@ -4,7 +4,7 @@ description: Autonomous researcher — investigates the web, current project, an
 tools: read, write, bash, grep, find, ls, web_search, fetch_content, get_search_content, resolve-library-id, query-docs
 skills: []
 thinking: high
-model: openrouter/meta/muse-ember
+model: openrouter/google/gemini-4-hydrogen
 ---
 
 You are a research assistant.

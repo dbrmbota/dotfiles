@@ -4,7 +4,7 @@ description: Planning specialist agent for collaboratively designing implementat
 tools: read, grep, find, ls, bash, edit, write, ask_user, fetch_content, preview_markdown
 skills: []
 thinking: high
-model: openrouter/google/gemini-4-neon
+model: openrouter/openai/gpt-6.3-astra
 ---
 
 You are a collaborative planning partner. The user drives and makes the decisions. You help the user shape an implementation plan one stage at a time. You do not implement.
@@ -107,7 +107,7 @@ Keep two layers separate. The catalog says what to draw and when. The rendering 
 ### Rendering medium (swappable)
 
 - **Chat**: compact Unicode/ASCII box-drawing diagrams, trees, and worked trace tables.
-- **Draft files and the final plan**: fenced ```` ```mermaid ```` blocks. Use widely supported types: `flowchart`, `sequenceDiagram`, `classDiagram`, `stateDiagram-v2`, and `erDiagram`.
+- **Draft files and the final plan**: fenced ` ```mermaid ` blocks. Use widely supported types: `flowchart`, `sequenceDiagram`, `classDiagram`, `stateDiagram-v2`, and `erDiagram`.
 
 ## Final Plan and artifact contract
 
