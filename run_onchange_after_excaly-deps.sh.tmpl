@@ -1,0 +1,6 @@
+#!/bin/sh
+# Install excaly extension runtime deps (pkg {{ include "dot_pi/agent/extensions/excaly/package.json" | sha256sum }}, lock {{ include "dot_pi/agent/extensions/excaly/package-lock.json" | sha256sum }})
+set -eu
+command -v npm >/dev/null || { echo "excaly: npm not found; extension validation stays unavailable" >&2; exit 0; }
+cd "$HOME/.pi/agent/extensions/excaly"
+npm ci --omit=dev --ignore-scripts --no-audit --no-fund

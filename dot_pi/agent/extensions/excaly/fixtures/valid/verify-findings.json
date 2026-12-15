@@ -1,0 +1,14 @@
+{
+  "diagnostics": [
+    {
+      "severity": "error",
+      "rule": "duplicate-id",
+      "elementIds": [
+        "a",
+        "b"
+      ],
+      "message": "ID a is used more than once",
+      "hint": "Use unique element IDs."
+    }
+  ]
+}
