@@ -2,6 +2,7 @@
 -- Prefix: ctrl+b (with ctrl+b>ctrl+b passthrough to the focused terminal)
 
 rex.bind("ctrl+b>ctrl+b", "pane.send_key", { key = "ctrl+b" })
+rex.bind("ctrl+b>shift+/", "client.key_hints.show")
 
 -- Tabs
 rex.bind("ctrl+b>c", "client.tab.new")
